@@ -18,7 +18,7 @@ import {
 } from "@tabler/icons-react";
 import { useRequireAuth } from "../../hooks/useRequireAuth";
 import { apiService, Project } from "../../lib/api";
-import { isPremiumStatus } from "../../lib/constants";
+import { isPremiumStatus, DEFAULT_AI_SYSTEM_TYPE_LABEL } from "../../lib/constants";
 import { Button } from "@/components/ui/button";
 import SubscriptionModal from "@/components/features/subscriptions/SubscriptionModal";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -322,7 +322,7 @@ export default function PremiumFeaturesPage() {
                         </p>
                         <div className="flex items-center gap-2 mt-1.5">
                           <Badge variant="secondary" className="text-[10px] py-0 px-2 font-normal">
-                            {project.ai_system_type || "General AI System"}
+                            {project.ai_system_type || DEFAULT_AI_SYSTEM_TYPE_LABEL}
                           </Badge>
                         </div>
                       </div>

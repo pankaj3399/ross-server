@@ -21,6 +21,7 @@ import { getReportRoute } from "../lib/reportRoute";
 import { usePracticeStore } from "../store/practiceStore";
 import { useAssessmentResultsStore } from "../store/assessmentResultsStore";
 import { stripHTML } from "../lib/htmlUtils";
+import { withRetry } from "../lib/retry";
 import { sanitizeNoteInput } from "../lib/sanitize";
 import { buildAssessmentAnswerKey } from "../lib/assessmentValidation";
 
@@ -279,7 +280,7 @@ export const AssessmentProvider = ({ children }: { children: React.ReactNode }) 
                 setUserRole(null); // Reset role immediately on project load to prevent stale state
 
                 // Fetch domains
-                const domainsData = await apiService.getDomainsFull(projectId);
+                const domainsData = await withRetry(() => apiService.getDomainsFull(projectId));
 
                 if (controller.signal.aborted) return;
 
@@ -355,8 +356,8 @@ export const AssessmentProvider = ({ children }: { children: React.ReactNode }) 
 
                 // Fetch Answers and Notes
                 const [answersData, notesData] = await Promise.all([
-                    apiService.getAnswers(projectId).catch(() => ({ answers: {} })),
-                    apiService.getQuestionNotes(projectId).catch(() => []) as Promise<NoteResponse[]>,
+                    withRetry(() => apiService.getAnswers(projectId)).catch(() => ({ answers: {} })),
+                    withRetry(() => apiService.getQuestionNotes(projectId)).catch(() => []) as Promise<NoteResponse[]>,
                 ]);
 
                 if (controller.signal.aborted) return;
@@ -381,8 +382,8 @@ export const AssessmentProvider = ({ children }: { children: React.ReactNode }) 
                 if (isPremium) {
                     try {
                         const [crcData, crcResponsesData] = await Promise.all([
-                            apiService.getPublishedCRCControls(),
-                            apiService.getCRCResponses(projectId),
+                            withRetry(() => apiService.getPublishedCRCControls()),
+                            withRetry(() => apiService.getCRCResponses(projectId)),
                         ]);
 
                         const controls = crcData.data || [];
@@ -417,7 +418,7 @@ export const AssessmentProvider = ({ children }: { children: React.ReactNode }) 
             } finally {
                 // Fetch project name regardless of AIMA data status if project exists
                 try {
-                    const project = await apiService.getProject(projectId);
+                    const project = await withRetry(() => apiService.getProject(projectId));
                     if (!controller.signal.aborted) {
                         setProjectName(project.name);
                         setUserRole(project.role || null);

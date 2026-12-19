@@ -60,6 +60,10 @@ export function renderBrandedEmail(options: BrandedEmailLayoutOptions): string {
     </div>
   ` : "";
 
+  // Same dark-background logo the app header uses; the alt text keeps the wordmark if images are blocked.
+  const frontendBase = (process.env.FRONTEND_URL || "https://matur.ai").split(",")[0].trim().replace(/\/$/, "");
+  const logoUrl = `${frontendBase}/matur-dark.png`;
+
   return `
     <!DOCTYPE html>
     <html lang="en">
@@ -77,7 +81,7 @@ export function renderBrandedEmail(options: BrandedEmailLayoutOptions): string {
               <table border="0" cellpadding="0" cellspacing="0" width="100%">
                 <tr>
                   <td>
-                    <span style="color: #ffffff; font-size: 22px; font-weight: 800; letter-spacing: -0.02em;">MATUR<span style="color: #3b82f6;">.ai</span></span>
+                    <img src="${logoUrl}" alt="MATUR.ai" width="112" style="display: block; width: 112px; height: auto; border: 0; color: #ffffff; font-size: 22px; font-weight: 800;">
                     <div style="color: #94a3b8; font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.05em; margin-top: 4px;">AI Governance & Compliance Readiness</div>
                   </td>
                 </tr>

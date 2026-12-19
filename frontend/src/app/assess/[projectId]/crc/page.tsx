@@ -1098,6 +1098,11 @@ export default function CRCAssessmentPage() {
                             onBlur={async () => {
                               if (urlInput === (currentResponse?.evidenceUrl || "")) return;
                               const finalUrl = urlInput.trim() === "" ? null : urlInput.trim();
+                              if (finalUrl && !/^https:\/\//i.test(finalUrl)) {
+                                showToast.error("Evidence URL must start with https://");
+                                setUrlInput(currentResponse?.evidenceUrl || "");
+                                return;
+                              }
                               let targetStatus = currentResponse?.evidenceStatus || "No Evidence";
                               if (urlInput !== (currentResponse?.evidenceUrl || "") && targetStatus === "Evidence Complete") {
                                 targetStatus = finalUrl ? "Evidence in Progress" : "No Evidence";

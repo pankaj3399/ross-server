@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useRequireAuth } from "../../hooks/useRequireAuth";
 import { showToast } from "../../lib/toast";
+import { withRetry } from "@/lib/retry";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   IconShield,
@@ -320,7 +321,7 @@ function SettingsContent() {
         setSubscriptionLoading(true);
         setSubscriptionError(false);
       }
-      const details = await apiService.getSubscriptionDetails();
+      const details = await withRetry(() => apiService.getSubscriptionDetails());
       if (isMountedRef.current) {
         setSubscriptionDetails(details);
       }

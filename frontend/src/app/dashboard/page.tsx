@@ -5,7 +5,7 @@ import { useAuth } from "../../contexts/AuthContext";
 import { useTheme } from "../../contexts/ThemeContext";
 import { showToast } from "../../lib/toast";
 import { useRouter } from "next/navigation";
-import { apiService, Project } from "../../lib/api";
+import { apiService, Project, WizardAnswers } from "../../lib/api";
 import { useRequireAuth } from "../../hooks/useRequireAuth";
 import { useNotificationStore, Invitation } from "../../store/notificationStore";
 import Link from "next/link";
@@ -35,8 +35,19 @@ import {
   IconRefresh,
 } from "@tabler/icons-react";
 
+/** Puts the pre-re-run answers back and re-applies them, without adding starter risks or components again. */
+async function restorePreviousWizardRun(projectId: string, answers: Partial<WizardAnswers>) {
+  const res = await apiService.editWizardAnswers(projectId, answers);
+  const existing = new Set((await apiService.getComponents(projectId)).map((c) => c.componentName));
+  const suggested: { component_name: string }[] = res.outputs?.suggested_components || [];
+  await apiService.applyWizardProfile(projectId, {
+    acceptedRisks: [],
+    acceptedComponents: suggested.map((c) => c.component_name).filter((name) => existing.has(name)),
+  });
+}
+
 function RollbackBanner({ projects }: { projects: Project[] }) {
-  const [rollbackInfo, setRollbackInfo] = useState<{ projectId: string; timestamp: number; projectName: string } | null>(null);
+  const [rollbackInfo, setRollbackInfo] = useState<{ projectId: string; timestamp: number; projectName: string; isRerun: boolean } | null>(null);
 
   useEffect(() => {
     if (!projects || projects.length === 0) return;
@@ -47,7 +58,7 @@ function RollbackBanner({ projects }: { projects: Project[] }) {
           const parsed = JSON.parse(saved);
           const elapsedHours = (Date.now() - parsed.timestamp) / (1000 * 3600);
           if (elapsedHours < 48) {
-            setRollbackInfo({ projectId: p.id, timestamp: parsed.timestamp, projectName: p.name });
+            setRollbackInfo({ projectId: p.id, timestamp: parsed.timestamp, projectName: p.name, isRerun: parsed.kind === "rerun" });
             break;
           } else {
             localStorage.removeItem(`wizard_rollback_snapshot_${p.id}`);
@@ -66,7 +77,9 @@ function RollbackBanner({ projects }: { projects: Project[] }) {
       const savedRaw = localStorage.getItem(snapshotKey);
       if (savedRaw) {
         const parsed = JSON.parse(savedRaw);
-        if (parsed?.answers) {
+        if (parsed?.kind === "rerun") {
+          await restorePreviousWizardRun(rollbackInfo.projectId, parsed.answers);
+        } else if (parsed?.answers) {
           await apiService.saveWizardAnswers(rollbackInfo.projectId, parsed.answers);
         }
       }
@@ -87,7 +100,9 @@ function RollbackBanner({ projects }: { projects: Project[] }) {
         <IconRefresh className="w-5 h-5 text-indigo-400 shrink-0" />
         <div>
           <span className="font-bold text-indigo-300 block">Wizard Profile Applied — Undo Available for "{rollbackInfo.projectName}" (48-hour rollback)</span>
-          <span className="text-muted-foreground">You applied a compliance profile to a pre-populated project. You can restore your previous project state anytime within 48 hours.</span>
+          <span className="text-muted-foreground">{rollbackInfo.isRerun
+            ? "You re-ran the wizard on this project. Undo restores your previous answers and classification. Starter risks and components added by the re-run are kept."
+            : "You applied a compliance profile to a pre-populated project. You can restore your previous project state anytime within 48 hours."}</span>
         </div>
       </div>
       <Button
@@ -97,7 +112,7 @@ function RollbackBanner({ projects }: { projects: Project[] }) {
         className="border-indigo-500/40 text-indigo-300 hover:bg-indigo-500/20 shrink-0 font-bold gap-1.5"
       >
         <IconRefresh className="w-3.5 h-3.5" />
-        Undo Profile &amp; Restore Previous State
+        {rollbackInfo.isRerun ? "Undo Wizard Re-run" : "Undo Profile & Restore Previous State"}
       </Button>
     </div>
   );
@@ -136,7 +151,7 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import ProjectEditForm from "@/components/features/projects/ProjectEditForm";
-import { INDUSTRY_OPTIONS, AI_SYSTEM_TYPES, isPremiumStatus, MAX_DESCRIPTION_LENGTH } from "@/lib/constants";
+import { INDUSTRY_OPTIONS, AI_SYSTEM_TYPES, DEFAULT_AI_SYSTEM_TYPE_LABEL, isPremiumStatus, MAX_DESCRIPTION_LENGTH } from "@/lib/constants";
 import { getReportRoute } from "@/lib/reportRoute";
 
 const POST_CHECKOUT_RETURN_URL_KEY = "postCheckoutReturnUrl";
@@ -813,7 +828,7 @@ export default function DashboardPage() {
                               <div className="flex items-center gap-1.5 mt-2 w-full min-w-0 flex-nowrap">
                                 <span className="text-[10px] py-1 px-2.5 rounded-full font-semibold flex items-center gap-1 shrink min-w-0 bg-muted/60 text-muted-foreground border border-border/50">
                                   <IconCpu className="w-3.5 h-3.5 shrink-0" />
-                                  <span className="truncate">{project.ai_system_type || "General AI System"}</span>
+                                  <span className="truncate">{project.ai_system_type || DEFAULT_AI_SYSTEM_TYPE_LABEL}</span>
                                 </span>
                                 {project.created_at && (
                                   <span className="text-[10px] py-1 px-2.5 rounded-full font-semibold flex items-center gap-1.5 shrink-0 bg-muted/60 text-muted-foreground border border-border/50">
@@ -1166,6 +1181,9 @@ export default function DashboardPage() {
                   ))}
                 </SelectContent>
               </Select>
+              <p className="text-xs text-muted-foreground">
+                Optional. If left blank, the project is shown as &ldquo;{DEFAULT_AI_SYSTEM_TYPE_LABEL}&rdquo;.
+              </p>
             </div>
             <div className="space-y-2">
               <Label>Industry</Label>
@@ -1189,6 +1207,7 @@ export default function DashboardPage() {
                   ))}
                 </SelectContent>
               </Select>
+              <p className="text-xs text-muted-foreground">Optional. If left blank, no industry is recorded.</p>
             </div>
             <div className="flex space-x-3 pt-4">
               <Button

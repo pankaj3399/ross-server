@@ -170,8 +170,8 @@ export default function ScoreReportCrcPage() {
                 Partial assessment
               </p>
               <p className="text-xs text-amber-800 dark:text-amber-200 mt-0.5">
-                {overall.answeredControls} of {overall.totalControls} controls answered. Scores below
-                reflect only the answered controls.
+                {overall.answeredControls} of {overall.totalControls} controls answered. Scores
+                cover all applicable controls, so unanswered controls count as 0 until you answer them.
               </p>
             </div>
           </div>

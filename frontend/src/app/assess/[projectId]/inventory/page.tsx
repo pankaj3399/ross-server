@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useMemo } from "react";
+import { normalizeHttpUrl, HTTP_URL_ERROR } from "@/lib/httpUrl";
 import { useRouter, useParams } from "next/navigation";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
@@ -415,6 +416,11 @@ export default function ComponentInventoryPage() {
     e.preventDefault();
     if (!formName.trim() || !formType || !formProvider || !formRole.trim() || formDataCategories.length === 0) {
       showToast.error( "Please fill in all required fields");
+      return;
+    }
+
+    if ([formModelCardUrl, formComplianceUrl, formDpaUrl].some((url) => url.trim() && !normalizeHttpUrl(url))) {
+      showToast.error(HTTP_URL_ERROR);
       return;
     }
 
@@ -1049,7 +1055,7 @@ export default function ComponentInventoryPage() {
                   ].map((doc, idx) => (
                     <div key={idx} className="flex items-center justify-between p-3 bg-muted/20 border border-border/40 rounded-xl text-sm">
                       <span className="text-muted-foreground font-medium">{doc.label}</span>
-                      {doc.url ? (
+                      {doc.url && normalizeHttpUrl(doc.url) ? (
                         <a
                           href={doc.url}
                           target="_blank"

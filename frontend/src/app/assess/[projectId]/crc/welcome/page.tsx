@@ -158,25 +158,20 @@ export default function CRCWelcomePage() {
 
           <section className="space-y-3">
             <h2>Scoring methodology</h2>
-            <p className="font-medium text-foreground">What drives the overall score (weighted)</p>
+            <p className="font-medium text-foreground">What drives the overall score</p>
             <p>
-              The headline percentage is a weighted blend of category readiness rates. Weights reflect regulatory emphasis
-              and real world enforcement priorities. Categories with 0% weight today still appear in your report as coverage
-              and diagnostics; they do not move the headline number until we promote them in the formula.
+              The headline percentage is the points you have earned divided by the number of applicable controls. It is
+              unweighted: every applicable control counts equally, whichever category it belongs to.
             </p>
             <ul className="list-disc pl-5 space-y-1 not-prose text-sm">
-              <li>AI Governance and Strategy: 20%</li>
-              <li>AI Risk Management: 15%</li>
-              <li>AI Data Management: 15%</li>
-              <li>AI Fairness and Nondiscrimination: 12%</li>
-              <li>AI Transparency and Explainability: 12%</li>
-              <li>AI Verification and Validation: 10%</li>
-              <li>AI Operations and Monitoring: 8%</li>
-              <li>AI Development Lifecycle: 8%</li>
+              <li>Yes: 1 point</li>
+              <li>Partially: 0.5 points</li>
+              <li>No, Not Sure, and unanswered: 0 points, and the control still counts toward the total</li>
+              <li>NA: excluded from the calculation entirely</li>
             </ul>
             <p className="text-sm text-muted-foreground">
-              Reported with controls but not in the weighted total today: controls marked NA or Not Sure. They still surface
-              gaps in the detailed results.
+              Category and framework scores use the same calculation over their own controls. Because unanswered controls
+              count as 0, your scores start low and rise as you work through the assessment.
             </p>
           </section>
 

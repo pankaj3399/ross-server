@@ -136,15 +136,19 @@ export const VENDOR_COMPLIANCE_URLS: Record<string, string> = {
 };
 
 // Frontend client-side risk tier suggestion matching suggestRiskTier in backend
-export function suggestRiskTierFrontend(componentType: string, categories: string[]): RiskTier {
-  if (categories.includes("No Data Processing") || categories.length === 0) {
+// Keep in sync with suggestRiskTier in backend/src/utils/componentRisk.ts
+export function suggestRiskTierFrontend(componentType: string, dataCategories: string[]): RiskTier {
+  if (dataCategories.includes("No Data Processing") || dataCategories.length === 0) {
     return "Low";
   }
+
+  // "Public / Non-Sensitive Data" and "non_personal" must not match the "sensitive"/"personal" checks below
+  const categories = dataCategories.filter((c) => !/non[-_ ](sensitive|personal)/i.test(c));
 
   const hasCategory = (cats: string[]) => 
     cats.some(c => categories.some(cat => cat.toLowerCase().includes(c.toLowerCase())));
 
-  const hasHighlySensitive = hasCategory(["sensitive personal", "health", "biometric", "children"]);
+  const hasHighlySensitive = hasCategory(["sensitive personal", "health", "biometric", "children", "sensitive"]);
   const hasPersonalOrFinancial = hasCategory(["personal", "financial"]);
   const hasInternalConfidential = hasCategory(["internal", "confidential"]);
   const hasSensitive = hasHighlySensitive || hasPersonalOrFinancial || hasInternalConfidential;

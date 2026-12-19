@@ -4,16 +4,18 @@ import pool from "../config/database";
 import { authenticateToken } from "../middleware/auth";
 import { getMembership } from "../services/projectMembershipService";
 import { recordEvent } from "../services/auditLogService";
+import { normalizeHttpUrl, HTTP_URL_ERROR } from "../utils/httpUrl";
 
 const router = Router();
 
-// Loose URL validation regex or just string
-const OptionalUrlSchema = z.string().trim().optional().nullable().transform(val => {
-  if (!val) return null;
-  if (!/^https?:\/\//i.test(val)) {
-    return `https://${val}`;
+const OptionalUrlSchema = z.string().optional().nullable().transform((val, ctx) => {
+  if (!val?.trim()) return null;
+  const url = normalizeHttpUrl(val);
+  if (!url) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: HTTP_URL_ERROR });
+    return z.NEVER;
   }
-  return val;
+  return url;
 });
 
 const ComponentSchema = z.object({
@@ -339,7 +341,8 @@ router.post("/:projectId", authenticateToken, async (req, res) => {
 
   const parsed = ComponentSchema.safeParse(req.body);
   if (!parsed.success) {
-    return res.status(400).json({ error: parsed.error.flatten() });
+    const issue = parsed.error.issues[0];
+    return res.status(400).json({ error: `${issue.path.join(".")}: ${issue.message}`, details: parsed.error.flatten() });
   }
 
   const data = parsed.data;
@@ -441,7 +444,8 @@ router.put("/:projectId/:id", authenticateToken, async (req, res) => {
 
   const parsed = ComponentSchema.safeParse(req.body);
   if (!parsed.success) {
-    return res.status(400).json({ error: parsed.error.flatten() });
+    const issue = parsed.error.issues[0];
+    return res.status(400).json({ error: `${issue.path.join(".")}: ${issue.message}`, details: parsed.error.flatten() });
   }
 
   const data = parsed.data;

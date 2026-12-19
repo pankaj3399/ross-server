@@ -6,13 +6,22 @@ import { loadProject, requireProjectRole } from "../middleware/projectAccess";
 import { runRulesEngine, WizardAnswers } from "../services/wizardRulesEngine";
 import { recordEvent } from "../services/auditLogService";
 import { suggestRiskTier } from "../utils/componentRisk";
+import { stripHtmlTags } from "../utils/sanitize";
+import { HTTP_URL_ERROR } from "../utils/httpUrl";
 
 const router = Router();
 
 // Zod schema for partial wizard answers saving
+const publicUrlSchema = z
+  .string()
+  .url()
+  .refine((url) => /^https?:\/\//i.test(url), HTTP_URL_ERROR)
+  .nullish()
+  .or(z.literal(""));
+
 const saveAnswersSchema = z.object({
   governance_scope: z.enum(["system", "organization"]).optional(),
-  name: z.string().optional(),
+  name: z.string().transform(stripHtmlTags).optional(),
   description: z.string().optional(),
   use_case: z.string().optional(),
   regulatory_role: z.enum(["provider", "deployer", "both"]).optional(),
@@ -26,14 +35,14 @@ const saveAnswersSchema = z.object({
   annex_iii_domains: z.array(z.string()).optional(),
   biometric_use: z.string().optional(),
   affects_children: z.enum(["yes", "no", "not_sure"]).optional(),
-  public_url: z.string().url().nullish().or(z.literal("")),
+  public_url: publicUrlSchema,
   wizard_step: z.number().int().min(1).max(6).optional(),
 });
 
 // Zod schema for completing wizard (requires non-empty answers for mandatory fields)
 const completeAnswersSchema = z.object({
-  name: z.string().min(1, "Project name is required"),
-  description: z.string().min(1, "Description is required"),
+  name: z.string().trim().min(1, "Project name is required"),
+  description: z.string().trim().min(1, "Description is required"),
   governance_scope: z.enum(["system", "organization"], {
     errorMap: () => ({ message: "Governance scope must be 'system' or 'organization'" }),
   }),
@@ -55,8 +64,11 @@ const completeAnswersSchema = z.object({
   third_party_providers: z.array(z.string()).optional(),
   existing_certifications: z.array(z.string()).optional(),
   annex_iii_domains: z.array(z.string()).optional(),
-  public_url: z.string().url().nullish().or(z.literal("")),
+  public_url: publicUrlSchema,
 });
+
+const formatIncompleteAnswers = (error: z.ZodError) =>
+  `Incomplete wizard answers: ${error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`;
 
 // Helper to convert db row to WizardAnswers structure
 function mapRowToAnswers(row: any): WizardAnswers {
@@ -204,6 +216,9 @@ router.post("/:projectId/save", authenticateToken, loadProject, requireProjectRo
   try {
     const projectId = req.params.projectId;
     const body = saveAnswersSchema.parse(req.body);
+    if (Object.keys(body).length === 0) {
+      return res.status(400).json({ success: false, error: "No wizard answers provided" });
+    }
 
     client = await pool.connect();
     await client.query("BEGIN");
@@ -314,7 +329,7 @@ router.post("/:projectId/save", authenticateToken, loadProject, requireProjectRo
     if (client) await client.query("ROLLBACK").catch(() => {});
     console.error("Error saving wizard progress:", error);
     if (error instanceof z.ZodError) {
-      return res.status(400).json({ success: false, error: error.errors });
+      return res.status(400).json({ success: false, error: error.errors[0].message, details: error.errors });
     }
     res.status(500).json({ success: false, error: "Failed to save wizard progress" });
   } finally {
@@ -352,10 +367,9 @@ router.post("/:projectId/complete", authenticateToken, loadProject, requireProje
     const validationResult = completeAnswersSchema.safeParse(answers);
     if (!validationResult.success) {
       await client.query("ROLLBACK");
-      const issues = validationResult.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
       return res.status(400).json({
         success: false,
-        error: `Incomplete wizard answers: ${issues}`,
+        error: formatIncompleteAnswers(validationResult.error),
         details: validationResult.error.flatten(),
       });
     }
@@ -478,6 +492,16 @@ router.post("/:projectId/apply", authenticateToken, loadProject, requireProjectR
 
     const outputs = outputResult.rows[0];
 
+    // An outputs row can exist without a wizard run (manual control mandates create one)
+    const profileResult = await client.query(
+      "SELECT name, description, data_categories, wizard_status FROM wizard_profiles WHERE project_id = $1",
+      [projectId]
+    );
+    if (profileResult.rows[0]?.wizard_status !== "completed") {
+      await client.query("ROLLBACK");
+      return res.status(400).json({ success: false, error: "Complete the wizard before applying its profile." });
+    }
+
     // 3. Snapshot existing project state before modification (Simple backup inside audit log)
     const existingRisks = await client.query("SELECT * FROM crc_risks WHERE project_id = $1", [projectId]);
     const existingComponents = await client.query("SELECT * FROM component_inventory WHERE project_id = $1", [projectId]);
@@ -490,20 +514,17 @@ router.post("/:projectId/apply", authenticateToken, loadProject, requireProjectR
 
     // 4. Update project table fields
     // Prefill name and description from wizard profile if available (only update name if non-empty to respect NOT NULL constraint)
-    const profileResult = await client.query(
-      "SELECT name, description, data_categories FROM wizard_profiles WHERE project_id = $1",
-      [projectId]
-    );
     const profileDataCategories: string[] = profileResult.rows[0]?.data_categories || [];
     if (profileResult.rows.length > 0) {
       const profile = profileResult.rows[0];
-      const hasName = profile.name && profile.name.trim() !== "";
+      const projectName = stripHtmlTags(profile.name || "");
+      const hasName = projectName !== "";
       if (hasName) {
         await client.query("SAVEPOINT project_name_update");
         try {
           await client.query(
             "UPDATE projects SET name = $1, description = $2, wizard_completed = TRUE, updated_at = CURRENT_TIMESTAMP WHERE id = $3",
-            [profile.name.trim(), profile.description || "", projectId]
+            [projectName, profile.description || "", projectId]
           );
           await client.query("RELEASE SAVEPOINT project_name_update");
         } catch (nameErr: any) {
@@ -730,10 +751,10 @@ router.post("/:projectId/apply", authenticateToken, loadProject, requireProjectR
 router.put("/:projectId/answers", authenticateToken, loadProject, requireProjectRole(["OWNER", "EDITOR"]), async (req, res) => {
   const projectId = req.params.projectId;
   const userId = req.user!.id;
-  const body = saveAnswersSchema.parse(req.body);
   let client;
 
   try {
+    const body = saveAnswersSchema.parse(req.body);
     client = await pool.connect();
     await client.query("BEGIN");
 
@@ -840,6 +861,21 @@ router.put("/:projectId/answers", authenticateToken, loadProject, requireProject
     );
     const answers = mapRowToAnswers(profileResult.rows[0]);
 
+    // Same completeness bar as /complete: never mark a profile completed with missing required answers
+    const validationResult = completeAnswersSchema.safeParse(answers);
+    if (!validationResult.success) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({
+        success: false,
+        error: formatIncompleteAnswers(validationResult.error),
+        details: validationResult.error.flatten(),
+      });
+    }
+    await client.query(
+      "UPDATE wizard_profiles SET wizard_status = 'completed', completed_at = COALESCE(completed_at, CURRENT_TIMESTAMP) WHERE project_id = $1",
+      [projectId]
+    );
+
     // Fetch controls
     const controlsResult = await client.query("SELECT id, control_id, compliance_mapping FROM crc_controls WHERE status = 'Published'");
     const controls = controlsResult.rows;
@@ -932,7 +968,7 @@ router.put("/:projectId/answers", authenticateToken, loadProject, requireProject
     if (client) await client.query("ROLLBACK").catch(() => {});
     console.error("Error editing wizard answers:", error);
     if (error instanceof z.ZodError) {
-      return res.status(400).json({ success: false, error: error.errors });
+      return res.status(400).json({ success: false, error: error.errors[0].message, details: error.errors });
     }
     res.status(500).json({ success: false, error: "Failed to edit wizard answers" });
   } finally {

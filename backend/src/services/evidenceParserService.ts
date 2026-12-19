@@ -684,7 +684,7 @@ export function parseAndValidateEvidence(
     summary,
   };
 
-  const snippet = cleanText.slice(0, 200) + (cleanText.length > 200 ? "..." : "");
+  const snippet = cleanText.length > 200 ? `${cleanText.slice(0, 197)}...` : cleanText;
 
   return {
     success: true,

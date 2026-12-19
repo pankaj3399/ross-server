@@ -60,6 +60,9 @@ export const AI_SYSTEM_TYPES = [
   "Other",
 ];
 
+// Label shown for projects created without an AI system type
+export const DEFAULT_AI_SYSTEM_TYPE_LABEL = "General AI System";
+
 export const CARD_THEMES = [
   { // Indigo / Purple-Blue
     id: "indigo",
