@@ -4,6 +4,7 @@ import pool from "../config/database";
 import { authenticateToken } from "../middleware/auth";
 import { getMembership } from "../services/projectMembershipService";
 import { recordEvent } from "../services/auditLogService";
+import { normalizeHttpUrl, HTTP_URL_ERROR } from "../utils/httpUrl";
 import { 
   VENDOR_QUESTIONS, 
   VENDOR_PREFILLS, 
@@ -17,7 +18,15 @@ const saveAnswersSchema = z.object({
   answers: z.record(z.object({
     optionValue: z.string(),
     evidence: z.string().optional().default(""),
-    url: z.string().optional().default("")
+    url: z.string().optional().default("").transform((val, ctx) => {
+      if (!val.trim()) return "";
+      const url = normalizeHttpUrl(val);
+      if (!url) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: HTTP_URL_ERROR });
+        return z.NEVER;
+      }
+      return url;
+    })
   }))
 });
 
@@ -183,6 +192,9 @@ router.post("/:projectId/component/:componentId/save", authenticateToken, async 
       }
     });
   } catch (error) {
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({ error: error.errors[0].message });
+    }
     console.error("Error saving vendor assessment:", error);
     res.status(500).json({ error: "Failed to save vendor assessment" });
   }
@@ -339,6 +351,9 @@ router.post("/:projectId/component/:componentId/complete", authenticateToken, as
   } catch (error) {
     await client.query("ROLLBACK");
     client.release();
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({ error: error.errors[0].message });
+    }
     console.error("Error completing vendor assessment:", error);
     res.status(500).json({ error: "Failed to complete vendor assessment" });
   }

@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { apiService, AuthResponse, User } from "../lib/api";
+import { withRetry } from "../lib/retry";
 
 interface AuthContextType {
   user: User | null;
@@ -49,7 +50,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       try {
-        const userData = await apiService.getCurrentUser();
+        const userData = await withRetry(() => apiService.getCurrentUser());
         setUser(userData);
       } catch (error) {
         console.error("Auth initialization failed:", error);

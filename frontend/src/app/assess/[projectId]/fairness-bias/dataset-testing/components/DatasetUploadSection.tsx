@@ -271,6 +271,7 @@ export const DatasetUploadSection = ({
                                         placeholder="e.g. 1, Approved, Yes, True, Pass"
                                         value={positiveValue}
                                         onChange={(e) => setPositiveValue(e.target.value)}
+                                        autoComplete="off"
                                         className="text-xs"
                                     />
                                     <p className="text-[11px] text-muted-foreground">

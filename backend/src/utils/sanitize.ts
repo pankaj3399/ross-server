@@ -33,6 +33,22 @@ export function sanitizeNote(note: string): string {
 }
 
 
+/**
+ * Strips HTML tags from a single-line plain-text field such as a project name.
+ * Unlike sanitizeNote it does not entity-encode, so "R&D" or "a < b" stay as typed.
+ */
+export function stripHtmlTags(input: string): string {
+  let previous: string;
+  let result = input;
+  do {
+    previous = result;
+    result = result.replace(/<[a-z\/!?][^<>]*>/gi, "");
+  } while (result !== previous);
+
+  // Neutralize a leftover unclosed tag, e.g. "<img src=x onerror=..."
+  return result.replace(/<(?=[a-z\/!?])/gi, "").trim();
+}
+
 export function sanitizeAIResponse(aiResponse: string): string {
   if (!aiResponse || typeof aiResponse !== "string") {
     return "";

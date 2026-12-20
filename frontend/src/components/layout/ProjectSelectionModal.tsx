@@ -11,7 +11,7 @@ import { Loader2 } from "lucide-react";
 import { apiService, Project } from "@/lib/api";
 import { showToast } from "@/lib/toast";
 import { IconFolder, IconCpu } from "@tabler/icons-react";
-import { CARD_THEMES } from "@/lib/constants";
+import { CARD_THEMES, DEFAULT_AI_SYSTEM_TYPE_LABEL } from "@/lib/constants";
 
 const LOCAL_MODAL_THEMES = [
   { // Indigo
@@ -130,7 +130,7 @@ export function ProjectSelectionModal({
                       </div>
                       <span className={`text-[9px] py-0.5 px-2 rounded-full font-semibold flex items-center gap-1 shrink-0 ${theme.badge} self-start mt-0.5`}>
                         <IconCpu className="w-2.5 h-2.5 shrink-0" />
-                        <span>{project.ai_system_type || "General AI System"}</span>
+                        <span>{project.ai_system_type || DEFAULT_AI_SYSTEM_TYPE_LABEL}</span>
                       </span>
                     </div>
                   </div>

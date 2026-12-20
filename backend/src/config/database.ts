@@ -14,4 +14,10 @@ const pool = new Pool({
       : false,
 });
 
+// An idle client dropped by the server (e.g. Neon suspending) emits "error" on the pool;
+// without a listener Node treats it as uncaught and kills the process.
+pool.on("error", (error) => {
+  console.error("Idle database client error:", error);
+});
+
 export default pool;

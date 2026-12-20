@@ -257,6 +257,9 @@ export function runRulesEngine(answers: WizardAnswers, controls: any[] = []): Wi
     const c = cat.toLowerCase();
     return c.includes("biometric") || c.includes("health") || c.includes("personal") || c.includes("financial") || c.includes("special");
   });
+  const isProhibited = eu_risk_tier === "UNACCEPTABLE";
+  const prohibitedReason = (control: string) =>
+    `Mandatory ${control}: the system is classified as Unacceptable Risk, a prohibited practice under EU AI Act Article 5.`;
   const isHighOrCritical = internal_risk_tier === "HIGH" || internal_risk_tier === "CRITICAL" || eu_risk_tier === "HIGH";
   const usesThirdParty = answers.uses_third_party_models === "yes";
   const highAutomation =
@@ -294,7 +297,9 @@ export function runRulesEngine(answers: WizardAnswers, controls: any[] = []): Wi
         reason = "Mandatory organizational AI management control under ISO/IEC 42001 & NIST AI RMF.";
       } else if (isHighOrCritical) {
         flag = "MANDATORY";
-        reason = "Mandatory governance control for High/Critical risk profiles.";
+        reason = isProhibited
+          ? prohibitedReason("governance control")
+          : "Mandatory governance control for High/Critical risk profiles.";
       } else {
         flag = "RECOMMENDED";
         reason = "Recommended baseline AI governance best practice.";
@@ -302,7 +307,9 @@ export function runRulesEngine(answers: WizardAnswers, controls: any[] = []): Wi
     } else if (isRisk) {
       if (isHighOrCritical && ((hasEU && hasEUScope) || (hasNIST && hasNISTScope))) {
         flag = "MANDATORY";
-        reason = "Mandatory continuous risk management requirement under EU AI Act Article 9 / NIST AI RMF.";
+        reason = isProhibited
+          ? prohibitedReason("risk management control")
+          : "Mandatory continuous risk management requirement under EU AI Act Article 9 / NIST AI RMF.";
       } else {
         flag = "RECOMMENDED";
         reason = "Recommended risk assessment and management control.";
@@ -342,7 +349,9 @@ export function runRulesEngine(answers: WizardAnswers, controls: any[] = []): Wi
     } else if (isVerif) {
       if (isHighOrCritical && hasEU && hasEUScope) {
         flag = "MANDATORY";
-        reason = "Mandatory technical robustness, cybersecurity, and accuracy verification under EU AI Act Article 15.";
+        reason = isProhibited
+          ? prohibitedReason("verification control")
+          : "Mandatory technical robustness, cybersecurity, and accuracy verification under EU AI Act Article 15.";
       } else {
         flag = "RECOMMENDED";
         reason = "Recommended verification and testing best practice.";
@@ -350,7 +359,9 @@ export function runRulesEngine(answers: WizardAnswers, controls: any[] = []): Wi
     } else if (isOps) {
       if (isHighOrCritical && hasEU && hasEUScope) {
         flag = "MANDATORY";
-        reason = "Mandatory post-market monitoring, logging, and incident reporting under EU AI Act Articles 12 & 72.";
+        reason = isProhibited
+          ? prohibitedReason("monitoring control")
+          : "Mandatory post-market monitoring, logging, and incident reporting under EU AI Act Articles 12 & 72.";
       } else {
         flag = "RECOMMENDED";
         reason = "Recommended operational telemetry and logging practice.";

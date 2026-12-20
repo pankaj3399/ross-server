@@ -15,6 +15,7 @@ import {
 import { emailService } from "../services/emailService";
 import { notificationService } from "../services/notificationService";
 import { recordEvent } from "../services/auditLogService";
+import { stripHtmlTags } from "../utils/sanitize";
 
 // Initialize Gemini client only if configured
 let genAI: GoogleGenerativeAI | null = null;
@@ -31,7 +32,7 @@ export const MAX_DESCRIPTION_LENGTH = 2000;
 
 // Create project schema validation
 const createProjectSchema = z.object({
-  name: z.string().min(1).max(50),
+  name: z.string().max(50).transform(stripHtmlTags).pipe(z.string().min(1, "Project name is required")),
   description: z.string().max(MAX_DESCRIPTION_LENGTH).optional().nullable(),
   aiSystemType: z.string().optional(),
   industry: z.string().optional(),
@@ -255,7 +256,10 @@ router.put(
       if (name === null || (typeof name === "string" && name.trim() === "")) {
         return res.status(400).json({ error: "Project name is required" });
       }
-      trimmedName = typeof name === "string" ? name.trim() : name;
+      trimmedName = typeof name === "string" ? stripHtmlTags(name) : name;
+      if (trimmedName === "") {
+        return res.status(400).json({ error: "Project name is required" });
+      }
     }
 
     const fields: string[] = [];

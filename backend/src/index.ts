@@ -90,6 +90,7 @@ const corsOptions: cors.CorsOptions = {
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+  maxAge: 600,
 };
 
 // Configure CORS with proper options for production
@@ -171,13 +172,15 @@ const initialize = async () => {
     console.log("Database connection verified");
   } catch (error) {
     console.error("Database connection failed");
-    console.error(error);
-    process.exit(1);
+    throw error;
   }
 };
 
 
 if (process.env.VERCEL || process.env.SERVERLESS) {
+  // Never exit here: killing the function while the database is still waking up makes the
+  // platform answer (including OPTIONS preflights) without any CORS headers. The pool
+  // reconnects on the next query.
   initialize().catch((err) => {
     console.error("Initialization failed:", err);
   });

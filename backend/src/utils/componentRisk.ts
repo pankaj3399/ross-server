@@ -1,8 +1,11 @@
 // Risk tier auto-suggestion rules based on component type and data categories
-export function suggestRiskTier(componentType: string, categories: string[]): "Low" | "Medium" | "High" | "Critical" {
-  if (categories.includes("No Data Processing") || categories.length === 0) {
+export function suggestRiskTier(componentType: string, dataCategories: string[]): "Low" | "Medium" | "High" | "Critical" {
+  if (dataCategories.includes("No Data Processing") || dataCategories.length === 0) {
     return "Low";
   }
+
+  // "Public / Non-Sensitive Data" and "non_personal" must not match the "sensitive"/"personal" checks below
+  const categories = dataCategories.filter((c) => !/non[-_ ](sensitive|personal)/i.test(c));
 
   const hasCategory = (cats: string[]) => 
     cats.some(c => categories.some(cat => cat.toLowerCase().includes(c.toLowerCase())));

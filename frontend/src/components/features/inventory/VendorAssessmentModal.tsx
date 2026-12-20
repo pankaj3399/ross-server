@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useMemo, useRef } from "react";
+import { normalizeHttpUrl, HTTP_URL_ERROR } from "@/lib/httpUrl";
 import { 
   IconCheck, 
   IconLoader2, 
@@ -242,7 +243,14 @@ export default function VendorAssessmentModal({
     showToast.success(`Question ${questionId} verified and confirmed!`);
   };
 
+  const hasInvalidUrl = () => {
+    const invalid = Object.entries(answers).find(([, a]) => a.url?.trim() && !normalizeHttpUrl(a.url));
+    if (invalid) showToast.error(`${invalid[0]}: ${HTTP_URL_ERROR}`);
+    return Boolean(invalid);
+  };
+
   const handleSaveDraft = async () => {
+    if (hasInvalidUrl()) return;
     setSaving(true);
     try {
       const res = await apiService.saveVendorAssessment(projectId, componentId, answers);
@@ -266,6 +274,8 @@ export default function VendorAssessmentModal({
       showToast.error(`You have only confirmed ${confirmedQuestions.size} out of ${vendorQuestions.length} questions. Please review and confirm all questions.`);
       return;
     }
+
+    if (hasInvalidUrl()) return;
 
     setCompleting(true);
     try {

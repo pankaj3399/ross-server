@@ -1,5 +1,6 @@
 "use client";
 
+import { DEFAULT_AI_SYSTEM_TYPE_LABEL } from "@/lib/constants";
 import type { ComponentType } from "react";
 import { useEffect, useMemo, useState, useRef, useCallback } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -1255,7 +1256,7 @@ function SidebarContentComponent() {
                                     )}
                                   </div>
                                   <div className="flex items-center justify-between gap-1 pl-8 text-[10px] text-muted-foreground">
-                                    <span className="truncate max-w-[110px]">{p.ai_system_type || "General AI"}</span>
+                                    <span className="truncate max-w-[110px]">{p.ai_system_type || DEFAULT_AI_SYSTEM_TYPE_LABEL}</span>
                                     <span className={cn("px-1.5 py-0.5 rounded font-medium text-[9px] border", statusColor)}>
                                       {statusLabel}
                                     </span>

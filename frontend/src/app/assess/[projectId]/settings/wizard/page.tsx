@@ -89,10 +89,23 @@ export default function ProjectWizardSettingsPage() {
 
     setSavingSettings(true);
     try {
+      const previous = (await apiService.getWizardAnswers(projectId)).answers as unknown as Record<string, unknown> | null;
+
       // 1. Save answers & re-run rules engine
       const res = await apiService.editWizardAnswers(projectId, answers);
       if (!res || !res.success) {
         throw new Error((res as any)?.error || "Failed to update wizard answers");
+      }
+
+      // Keep the replaced answers so the dashboard can offer its 48-hour undo
+      if (previous?.wizard_status === "completed") {
+        const previousAnswers = Object.fromEntries(
+          Object.keys(answers).map((key) => [key, previous[key] ?? (key === "public_url" ? "" : undefined)])
+        );
+        localStorage.setItem(
+          `wizard_rollback_snapshot_${projectId}`,
+          JSON.stringify({ kind: "rerun", timestamp: Date.now(), answers: previousAnswers })
+        );
       }
       
       const risks = Array.isArray(res?.outputs?.suggested_risks) ? res.outputs.suggested_risks : [];

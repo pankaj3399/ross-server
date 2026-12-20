@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { apiService } from "@/lib/api";
 import { showToast } from "@/lib/toast";
+import { withRetry } from "@/lib/retry";
 import { useAuth } from "@/contexts/AuthContext";
 
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
@@ -130,8 +131,8 @@ export default function TeamManagementPage() {
         }
         try {
             const [memRes, projectRes] = await Promise.all([
-                apiService.getProjectMembers(projectId),
-                apiService.getProject(projectId)
+                withRetry(() => apiService.getProjectMembers(projectId)),
+                withRetry(() => apiService.getProject(projectId))
             ]);
             setProjectName(projectRes.name);
             const fetchedMembers = (memRes.members || []).map((m: any) => ({

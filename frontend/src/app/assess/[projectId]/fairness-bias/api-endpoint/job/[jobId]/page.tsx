@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { apiService } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { motion } from "framer-motion";
+import JobTimestamps from "@/components/shared/JobTimestamps";
 import {
   ArrowLeft,
   Loader2,
@@ -183,6 +184,7 @@ export default function FairnessJobPage() {
     );
   }
 
+  const isFinished = ["completed", "failed", "success", "partial_success"].includes(jobStatus.status);
   const summary = jobStatus.summary;
   const hasResults = jobStatus.results.length > 0;
   const hasErrors = jobStatus.errors.length > 0;
@@ -207,9 +209,7 @@ export default function FairnessJobPage() {
       </div>
 
       <div className="w-full px-6 py-10 space-y-8">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
+        <div
           className="bg-card border border-border rounded-2xl p-6"
         >
           <div className="flex flex-wrap items-center gap-4">
@@ -223,7 +223,11 @@ export default function FairnessJobPage() {
               Auto refresh every 20s · Live poll every 20s
             </div>
           </div>
-          <h2 className="text-2xl font-semibold text-foreground mt-4">{progressLabel}</h2>
+          <h2 role="status" className="text-2xl font-semibold text-foreground mt-4 flex items-center gap-3">
+            {!isFinished && <Loader2 className="w-6 h-6 shrink-0 animate-spin text-primary" aria-hidden="true" />}
+            {progressLabel}
+          </h2>
+          <JobTimestamps createdAt={jobStatus.createdAt} updatedAt={jobStatus.updatedAt} />
 
           <div className="mt-6">
             <div className="flex justify-between text-sm text-muted-foreground mb-2">
@@ -261,7 +265,7 @@ export default function FairnessJobPage() {
               <span>{jobStatus.errorMessage || (jobStatus as any)?.payload?.error || "Job failed during execution. Please check your target API configuration or authentication settings."}</span>
             </div>
           )}
-        </motion.div>
+        </div>
 
         {summary && (
           <motion.div

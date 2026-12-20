@@ -520,7 +520,10 @@ class ApiService {
         .catch(() => ({ error: "Network error" }));
       let errorMessage = error.error || `HTTP ${response.status}`;
       if (Array.isArray(error.details) && error.details.length > 0) {
-        const detailStr = error.details.join(". ");
+        const detailStr = error.details
+          .map((d: unknown) => (typeof d === "string" ? d : (d as { message?: string })?.message))
+          .filter(Boolean)
+          .join(". ");
         errorMessage = errorMessage.includes(detailStr) ? errorMessage : `${errorMessage}: ${detailStr}`;
       } else if (typeof errorMessage === "object") {
         errorMessage = JSON.stringify(errorMessage);
@@ -964,6 +967,8 @@ class ApiService {
     percent: number;
     lastProcessedPrompt?: string | null;
     totalPrompts: number;
+    createdAt?: string | null;
+    updatedAt?: string | null;
     summary: {
       total: number;
       successful: number;
