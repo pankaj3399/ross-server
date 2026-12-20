@@ -23,6 +23,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import dynamic from "next/dynamic";
 import { apiService, type CRCControlStatus, type CRCCategory } from "@/lib/api";
+import { parseControlsCsv } from "@/lib/crcImport";
 
 // Dynamic import for RichTextEditor to avoid SSR issues
 const RichTextEditor = dynamic(() => import("@/components/shared/RichTextEditor").then(mod => mod.RichTextEditor), {
@@ -316,11 +317,12 @@ export default function CRCAdminPage() {
     const [bulkPastedText, setBulkPastedText] = useState("");
     const [bulkPreviewRows, setBulkPreviewRows] = useState<Partial<Control>[]>([]);
     const [bulkErrors, setBulkErrors] = useState<Array<{ index: number; control_id?: string; message: string }>>([]);
+    const [bulkIgnoredColumns, setBulkIgnoredColumns] = useState<string[]>([]);
     const [bulkEditIndex, setBulkEditIndex] = useState<number | null>(null);
     const [bulkEditFormData, setBulkEditFormData] = useState<Partial<Control>>(defaultControlState);
     const [bulkImporting, setBulkImporting] = useState(false);
     const [showOverwriteConfirm, setShowOverwriteConfirm] = useState(false);
-    const [pendingPayloads, setPendingPayloads] = useState<any[]>([]);
+    const [pendingPayloads, setPendingPayloads] = useState<Partial<Control>[]>([]);
     
     // Category management state
     const [showCategoryDialog, setShowCategoryDialog] = useState(false);
@@ -649,7 +651,6 @@ export default function CRCAdminPage() {
     const parseBulkFromPaste = (): Partial<Control>[] => {
         const lines = bulkPastedText.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
         return lines.map((line, i) => ({
-            ...defaultControlState,
             control_title: line.slice(0, 200),
             control_id: `CRC-BULK-${i + 1}`.slice(0, 20),
             category_id: categories[0]?.id,
@@ -658,113 +659,39 @@ export default function CRCAdminPage() {
         }));
     };
 
-    /**
-     * Full CSV parser: handles quoted fields, doubled-quote escaping ("") and newlines inside quotes.
-     * Returns rows and a flag if an unclosed quote was detected (malformed CSV).
-     */
-    const parseFullCSV = (text: string): { rows: string[][]; unclosedQuote: boolean } => {
-        const rows: string[][] = [];
-        let currentRow: string[] = [];
-        let current = "";
-        let inQuotes = false;
-        for (let i = 0; i < text.length; i++) {
-            const c = text[i];
-            const next = text[i + 1];
-            if (inQuotes) {
-                if (c === '"' && next === '"') {
-                    current += '"';
-                    i++;
-                } else if (c === '"') {
-                    inQuotes = false;
-                } else {
-                    current += c;
-                }
-            } else {
-                if (c === '"') {
-                    inQuotes = true;
-                } else if (c === ",") {
-                    currentRow.push(current.trim());
-                    current = "";
-                } else if (c === "\n" || c === "\r") {
-                    if (c === "\r" && next === "\n") i++;
-                    currentRow.push(current.trim());
-                    if (currentRow.some((cell) => cell.length > 0)) rows.push(currentRow);
-                    currentRow = [];
-                    current = "";
-                } else {
-                    current += c;
-                }
-            }
-        }
-        currentRow.push(current.trim());
-        if (currentRow.some((cell) => cell.length > 0)) rows.push(currentRow);
-        return { rows, unclosedQuote: inQuotes };
-    };
+    const findCategoryId = (value: string | undefined) =>
+        categories.find((c) => c.name.toLowerCase() === value?.trim().toLowerCase() || c.id.toString() === value?.trim())?.id;
+
+    const findPriority = (value: string | undefined) =>
+        PRIORITIES.find((p) => p.toLowerCase() === value?.trim().toLowerCase()) ?? value;
 
     const parseBulkFromCSV = (text: string): Partial<Control>[] => {
-        const { rows: allRows, unclosedQuote } = parseFullCSV(text);
-        if (unclosedQuote) {
-            toast.warning("Unclosed quote detected in CSV; results may be incorrect.");
-        }
-        if (allRows.length < 2) return [];
-        const headers = allRows[0].map((h) => h.trim().toLowerCase().replace(/\s+/g, "_"));
-        const rows: Partial<Control>[] = [];
-        for (let i = 1; i < allRows.length; i++) {
-            const values = allRows[i];
-            const row: Record<string, string> = {};
-            headers.forEach((h, j) => {
-                row[h] = (values[j] ?? "").trim();
-            });
-            const control_id = (row.control_id || `CRC-BULK-${i}`).slice(0, 20);
-            const control_title = (row.control_title || row.title || "").slice(0, 200) || control_id;
-            
-            // Try to match category name or ID
-            const catRaw = row.category_id || row.category || "";
-            const matchedCat = categories.find(c => 
-                c.name.toLowerCase() === catRaw.toLowerCase() || 
-                c.id.toString() === catRaw
-            );
-
-            rows.push({
-                ...defaultControlState,
-                control_id,
-                control_title,
-                category_id: matchedCat?.id,
-                priority: (row.priority || "Medium").slice(0, 20),
-                control_statement: row.control_statement || row.statement || "",
-                status: "Draft",
-                expected_timeline: row.expected_timeline || row.timeline || "",
-            });
-        }
-        return rows;
+        const { rows, ignoredColumns } = parseControlsCsv(text);
+        setBulkIgnoredColumns(ignoredColumns);
+        return rows.map(({ category, priority, ...fields }) => ({
+            ...fields,
+            category_id: findCategoryId(category),
+            priority: findPriority(priority),
+            status: "Draft" as const,
+        }));
     };
 
     const parseBulkFromJSON = (jsonText: string) => {
         try {
             const data = JSON.parse(jsonText);
             const items = Array.isArray(data) ? data : [data];
-            const rows: Partial<Control>[] = items.map((item: any, i: number) => {
-                const control_id = (item.control_id || `CRC-JSON-${i}`).slice(0, 20);
-                const control_title = (item.control_title || item.title || "").slice(0, 200) || control_id;
-                
-                // Try to match category name or ID
-                const catRaw = (item.category_id || item.category || "").toString();
-                const matchedCat = categories.find(c => 
-                    c.name.toLowerCase() === catRaw.toLowerCase() || 
-                    c.id.toString() === catRaw
-                );
-
-                return {
-                    ...defaultControlState,
-                    control_id,
-                    control_title,
-                    category_id: matchedCat?.id,
-                    priority: (item.priority || "Medium").slice(0, 20),
-                    status: item.status || "Draft",
-                    expected_timeline: item.expected_timeline || item.timeline || "",
-                    control_statement: item.control_statement || item.statement || "",
-                };
-            });
+            const rows: Partial<Control>[] = items.map((item: any) => ({
+                control_id: item.control_id,
+                control_title: item.control_title || item.title,
+                category_id: findCategoryId((item.category_id || item.category)?.toString()),
+                priority: findPriority(item.priority?.toString()),
+                status: item.status || "Draft",
+                // Left undefined when absent so overwriting keeps the existing value
+                expected_timeline: item.expected_timeline || item.timeline || undefined,
+                control_statement: item.control_statement || item.statement || undefined,
+                control_objective: item.control_objective || undefined,
+                risk_description: item.risk_description || undefined,
+            }));
             setBulkPreviewRows(rows);
             setBulkStep("preview");
         } catch (error) {
@@ -774,6 +701,7 @@ export default function CRCAdminPage() {
 
     const handleBulkParse = () => {
         setBulkErrors([]);
+        setBulkIgnoredColumns([]);
         try {
             if (bulkInputType === "paste") {
                 const rows = parseBulkFromPaste();
@@ -787,12 +715,7 @@ export default function CRCAdminPage() {
                     toast.error("Paste CSV content or upload a file first");
                     return;
                 }
-                const rows = parseBulkFromCSV(bulkPastedText);
-                if (rows.length === 0) {
-                    toast.error("CSV must have a header row and at least one data row");
-                    return;
-                }
-                setBulkPreviewRows(rows);
+                setBulkPreviewRows(parseBulkFromCSV(bulkPastedText));
             } else {
                 if (!bulkPastedText.trim()) {
                     toast.error("Paste JSON array or upload a file first");
@@ -845,7 +768,7 @@ export default function CRCAdminPage() {
     };
 
     const handleBulkEditRow = (index: number) => {
-        setBulkEditFormData({ ...defaultControlState, ...bulkPreviewRows[index] });
+        setBulkEditFormData({ ...bulkPreviewRows[index] });
         setBulkEditIndex(index);
     };
 
@@ -853,7 +776,7 @@ export default function CRCAdminPage() {
         if (bulkEditIndex === null) return;
         setBulkPreviewRows((prev) => {
             const next = [...prev];
-            next[bulkEditIndex] = { ...defaultControlState, ...bulkEditFormData };
+            next[bulkEditIndex] = { ...bulkEditFormData };
             return next;
         });
         setBulkEditIndex(null);
@@ -884,12 +807,11 @@ export default function CRCAdminPage() {
         const categoryPriorityErrors = bulkPreviewRows
             .map((r, idx) => {
                 const issues: string[] = [];
-                // If a category_id is present, it MUST match a valid category
-                if (r.category_id !== undefined && !categories.find(c => c.id === r.category_id)) {
-                    issues.push("Invalid category");
+                if (!categories.find(c => c.id === r.category_id)) {
+                    issues.push("Missing or unknown category");
                 }
-                if (r.priority && !PRIORITIES.includes(r.priority)) {
-                    issues.push("Invalid priority");
+                if (!r.priority || !PRIORITIES.includes(r.priority)) {
+                    issues.push(`Priority must be one of: ${PRIORITIES.join(", ")}`);
                 }
                 return issues.length ? { index: idx, message: issues.join(", ") } : null;
             })
@@ -902,30 +824,7 @@ export default function CRCAdminPage() {
         setBulkImporting(true);
         setBulkErrors([]);
         try {
-            const payloads = bulkPreviewRows.map((r) => {
-                // Only default to first category if category_id is completely missing (undefined)
-                const catId = r.category_id !== undefined ? r.category_id : categories[0]?.id;
-                if (!catId) {
-                    throw new Error("No categories available. Please ensure categories are loaded before importing.");
-                }
-                return {
-                    control_id: r.control_id as string,
-                    control_title: r.control_title as string,
-                    category_id: catId,
-                    priority: r.priority && PRIORITIES.includes(r.priority) ? r.priority : "Medium",
-                    status: r.status || "Draft",
-                    applicable_to: r.applicable_to ?? [],
-                    expected_timeline: r.expected_timeline ?? "",
-                    control_statement: r.control_statement ?? "",
-                    control_objective: r.control_objective ?? "",
-                    risk_description: r.risk_description ?? "",
-                    implementation: r.implementation ?? { requirements: [], steps: [] },
-                    evidence_requirements: r.evidence_requirements ?? [],
-                    compliance_mapping: r.compliance_mapping ?? { eu_ai_act: [], nist_ai_rmf: [], iso_42001: [] },
-                };
-            });
-
-            const { data } = await apiService.createCRCBulk(payloads, false);
+            const { data } = await apiService.createCRCBulk(bulkPreviewRows, false);
             toast.success(`Successfully imported ${data.length} controls.`);
             setShowBulkDialog(false);
             fetchControls();
@@ -933,25 +832,8 @@ export default function CRCAdminPage() {
             if (err?.errors?.length) {
                 const hasDuplicateError = err.errors.some((e: any) => e.message === "Control ID already exists");
                 if (hasDuplicateError) {
-                    const payloads = bulkPreviewRows.map((r) => {
-                        const catId = r.category_id !== undefined ? r.category_id : categories[0]?.id;
-                        return {
-                            control_id: r.control_id as string,
-                            control_title: r.control_title as string,
-                            category_id: catId,
-                            priority: r.priority && PRIORITIES.includes(r.priority) ? r.priority : "Medium",
-                            status: r.status || "Draft",
-                            applicable_to: r.applicable_to ?? [],
-                            expected_timeline: r.expected_timeline ?? "",
-                            control_statement: r.control_statement ?? "",
-                            control_objective: r.control_objective ?? "",
-                            risk_description: r.risk_description ?? "",
-                            implementation: r.implementation ?? { requirements: [], steps: [] },
-                            evidence_requirements: r.evidence_requirements ?? [],
-                            compliance_mapping: r.compliance_mapping ?? { eu_ai_act: [], nist_ai_rmf: [], iso_42001: [] },
-                        };
-                    });
-                    setPendingPayloads(payloads);
+                    // Fields absent from the import are not sent, so the server keeps their current values
+                    setPendingPayloads(bulkPreviewRows);
                     setShowOverwriteConfirm(true);
                 } else {
                     setBulkErrors(err.errors);
@@ -1644,7 +1526,7 @@ export default function CRCAdminPage() {
                                 </TabsContent>
                                 <TabsContent value="csv" className="space-y-4 mt-4">
                                     <div className="flex items-center justify-between">
-                                        <p className="text-sm text-muted-foreground">Upload a CSV with headers: control_id, control_title, category, priority (optional columns: control_statement).</p>
+                                        <p className="text-sm text-muted-foreground">Columns are matched by name, in any order. Required: control_id, control_title, category, priority. Optional: control_statement, control_objective, risk_description, expected_timeline. Other columns are ignored.</p>
                                         <Button variant="outline" size="sm" onClick={() => handleDownloadSample("csv")}>
                                             <IconDownload className="mr-2 size-4" /> Download Sample CSV
                                         </Button>
@@ -1704,6 +1586,11 @@ export default function CRCAdminPage() {
                                 <p className="text-sm text-muted-foreground">{bulkPreviewRows.length} control(s) ready. Edit or remove rows below, then import.</p>
                                 <Button variant="ghost" size="sm" onClick={() => setBulkStep("input")}>Change input</Button>
                             </div>
+                            {bulkIgnoredColumns.length > 0 && (
+                                <p className="text-sm text-muted-foreground">
+                                    Ignored column(s): {bulkIgnoredColumns.join(", ")}
+                                </p>
+                            )}
                             {bulkErrors.length > 0 && (
                                 <div className="rounded-md bg-destructive/10 border border-destructive/20 p-3 text-sm text-destructive">
                                     {bulkErrors.map((e, i) => (
@@ -1758,7 +1645,7 @@ export default function CRCAdminPage() {
                     <DialogHeader>
                         <DialogTitle>Overwrite Existing Controls?</DialogTitle>
                         <DialogDescription>
-                            Some of the controls you are importing already exist in the database. Do you want to overwrite their details and increment their versions?
+                            Some of the controls you are importing already exist in the database. Do you want to overwrite them and increment their versions? Only the fields in your import are changed.
                         </DialogDescription>
                     </DialogHeader>
                     <DialogFooter>
